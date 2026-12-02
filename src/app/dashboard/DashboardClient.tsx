@@ -45,6 +45,7 @@ export default function DashboardClient({
   const [showAddPort, setShowAddPort] = useState(false);
   const [mt5Account, setMt5Account] = useState("");
   const [mt5Broker, setMt5Broker] = useState("");
+  const [mt5Expiry, setMt5Expiry] = useState("");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -82,6 +83,9 @@ export default function DashboardClient({
   const [systemsCache, setSystemsCache] = useState<Record<string, string>>({});
   const [showBrokers, setShowBrokers] = useState(false); // ponytail: collapsible broker list
   const BROKERS = deriveBaseBrokers(brokersData as string[]);
+  const memberExpiryBkk = displayExpiryDate
+    ? new Date(displayExpiryDate).toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" })
+    : "";
   const [eaVersion, setEaVersion] = useState<string | null>(null);
 
   // Fetch EA version from Google Drive
@@ -202,7 +206,7 @@ export default function DashboardClient({
       const res = await fetch("/api/ports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mt5_account: mt5Account, mt5_broker: mt5Broker }),
+        body: JSON.stringify({ mt5_account: mt5Account, mt5_broker: mt5Broker, expiry_date: mt5Expiry || null }),
       });
 
       const data = await res.json();
@@ -213,6 +217,7 @@ export default function DashboardClient({
       setMt5Account("");
       setShowAddPort(false);
       setMt5Broker("");
+      setMt5Expiry("");
       setSuccess(t("add_port_success", { account: mt5Account }));
     } catch (err: any) {
       setError(err.message);
@@ -550,18 +555,31 @@ export default function DashboardClient({
                 />
               </div>
               <div className="mt-3">
-                <label className="block text-xs font-medium text-zinc-600 mb-1">Broker Server</label>
+                <label className="block text-xs font-medium text-zinc-600 mb-1">{t("broker_optional")}</label>
                 <select
-                  required
                   value={mt5Broker}
                   onChange={(e) => setMt5Broker(e.target.value)}
                   className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none"
                 >
-                  <option value="">-- เลือกโบรกเกอร์ --</option>
+                  <option value="">{t("broker_not_specified")}</option>
                   {BROKERS.map(b => (
                     <option key={b} value={b}>{b}</option>
                   ))}
                 </select>
+              </div>
+              <div className="mt-3">
+                <label className="block text-xs font-medium text-zinc-600 mb-1">{t("port_expiry_label")}</label>
+                <input
+                  type="date"
+                  value={mt5Expiry}
+                  max={memberExpiryBkk || undefined}
+                  onChange={(e) => setMt5Expiry(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">
+                  {t("port_expiry_hint")}
+                  {memberExpiryBkk ? ` · ${t("port_expiry_max", { date: memberExpiryBkk })}` : ""}
+                </p>
               </div>
               <div className="mt-3 flex gap-2">
                 <button
@@ -625,12 +643,22 @@ export default function DashboardClient({
                           const isFirst = sorted[0]?.mt5_account === port.mt5_account;
                           // ponytail: permanent first port = legacy free promo entitlement
                           const hasPermanentPort = hasPermanentPortEntitlement(member);
-                          if (isFirst && hasPermanentPort) {
+                          const portExpiry = port.expiry_date ? new Date(port.expiry_date) : null;
+                          const portExpired = !!portExpiry && portExpiry.getTime() <= Date.now();
+                          if (isFirst && hasPermanentPort && !portExpiry) {
                             return <span className="text-green-600 font-medium">ถาวร</span>;
+                          }
+                          if (portExpiry) {
+                            return (
+                              <span className={portExpired ? "text-red-500 font-medium" : "text-zinc-600"}>
+                                {portExpiry.toLocaleDateString("en-GB")}
+                              </span>
+                            );
                           }
                           return displayExpiryDate ? (
                             <span className={displayIsExpired ? "text-red-500 font-medium" : "text-zinc-600"}>
                               {new Date(displayExpiryDate).toLocaleDateString("en-GB")}
+                              <span className="ml-1 text-[10px] text-zinc-400">({t("dash_expiry_pkg")})</span>
                             </span>
                           ) : (
                             <span className="text-zinc-400">-</span>

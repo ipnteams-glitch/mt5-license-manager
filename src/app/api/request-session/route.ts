@@ -74,7 +74,7 @@ export async function GET(req: Request) {
   }
 
   try {
-    const port = await findPortByAccount(account, broker || undefined);
+    const port = await findPortByAccount(account);
     if (!port) return deny("ไม่พบพอร์ตนี้ในระบบ");
 
     const member = await getMemberByEmail(port.member_email);
@@ -84,12 +84,14 @@ export async function GET(req: Request) {
       return deny("สมาชิกไม่มีแพคเกจ");
     }
 
-    let daysLeft = 0;
-    if (member.expiry_date) {
-      const expiry = new Date(member.expiry_date);
-      const now = new Date();
-      daysLeft = Math.ceil((expiry.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-    }
+    // คำนวณวันหมดอายุ — ใช้ตัวที่ใกล้กว่าระหว่างแพคเกจหลักกับวันหมดอายุเฉพาะพอร์ต
+    const nowMs = Date.now();
+    const memberExpiryMs = member.expiry_date ? new Date(member.expiry_date).getTime() : null;
+    const memberDaysLeft = memberExpiryMs ? Math.ceil((memberExpiryMs - nowMs) / 86400000) : 0;
+    const portExpiryMs = port.expiry_date ? new Date(port.expiry_date).getTime() : null;
+    const portDaysLeft = portExpiryMs ? Math.ceil((portExpiryMs - nowMs) / 86400000) : null;
+    let daysLeft = memberDaysLeft;
+    if (portDaysLeft !== null) daysLeft = memberExpiryMs ? Math.min(memberDaysLeft, portDaysLeft) : portDaysLeft;
 
     const allPorts = await getAllPorts();
     const memberPorts = allPorts
@@ -105,8 +107,15 @@ export async function GET(req: Request) {
       member.package === "ib_folio";
 
     const permanentEntitled = hasPermanentPortEntitlement(member);
+
+    // วันหมดอายุเฉพาะพอร์ตถูกตั้งไว้และเลยวันแล้ว
+    if (portDaysLeft !== null && portDaysLeft <= 0) {
+      return deny("พอร์ตนี้หมดอายุแล้ว — กรุณาต่ออายุพอร์ต");
+    }
+
     if (daysLeft <= 0 && !isLifetimePkg) {
-      if (permanentEntitled && isFirstPort) {
+      // พอร์ตแรกถาวรเฉพาะเมื่อไม่ได้ตั้งวันหมดอายุเฉพาะพอร์ตไว้
+      if (permanentEntitled && isFirstPort && portDaysLeft === null) {
         // พอร์ตแรกถาวร: ผ่าน
       } else {
         return deny(permanentEntitled

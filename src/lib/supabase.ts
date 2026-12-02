@@ -3,7 +3,6 @@ import { supabase } from "./supabase-client";
 import { v4 as uuidv4 } from "uuid";
 import type { Member, Port, Payment, PackageType, PortfolioAccount, PortSystem, Agent, AgentWithdrawal } from "@/types";
 import { PACKAGES, PORT_ADDON_PORTS } from "@/types";
-import { normalizeBroker } from "./broker-utils"; // ponytail: normalize before ILIKE match
 
 // ═══════════ Members ═══════════
 
@@ -108,9 +107,12 @@ export async function getPortsByEmail(email: string): Promise<Port[]> {
 export async function touchPortCheck(id: string): Promise<void> {
   await supabase.from("ports").update({ last_check: new Date().toISOString() }).eq("id", id);
 }
-export async function addPort(email: string, account: string, broker: string, maxPorts?: number): Promise<Port> {
+export async function addPort(email: string, account: string, broker: string, maxPorts?: number, expiryDate?: string | null): Promise<Port> {
   if (maxPorts !== undefined) { const all = await getPortsByEmail(email); if (all.length >= maxPorts) throw new Error("โควต้าเต็มแล้ว (" + maxPorts + " พอร์ต)"); }
-  const { data } = await supabase.from("ports").insert({ member_email: email, mt5_account: account, mt5_broker: broker }).select().single();
+  const row: Record<string, unknown> = { member_email: email, mt5_account: account, mt5_broker: broker };
+  if (expiryDate) row.expiry_date = expiryDate;
+  const { data, error } = await supabase.from("ports").insert(row).select().single();
+  if (error) throw new Error(error.message);
   return data as Port;
 }
 export async function deletePort(id: string, email: string): Promise<{ deletedFromPortSystems: boolean; vpsId?: string; mt5Account: string }> {
@@ -127,15 +129,15 @@ export async function deletePort(id: string, email: string): Promise<{ deletedFr
 export async function removePort(id: string): Promise<void> {
   await supabase.from("ports").update({ status: "removed" }).eq("id", id);
 }
-export async function findPortByAccount(account: string, broker?: string): Promise<Port | null> {
-  const q = supabase.from("ports").select("*").eq("mt5_account", account);
-  q.eq("status", "active");
-  if (broker) {
-    const normalized = normalizeBroker(broker);
-    const pattern = "%" + normalized.replace(/%/g, "\\%") + "%";
-    q.ilike("mt5_broker", pattern);
-  }
-  const { data } = await q.limit(1);
+// ponytail: ค้นหาด้วยเลขพอร์ตเท่านั้น — ชื่อ broker จาก EA กับที่ผู้ใช้เลือกไม่ตรงกันบ่อย
+export async function findPortByAccount(account: string): Promise<Port | null> {
+  const { data } = await supabase
+    .from("ports")
+    .select("*")
+    .eq("mt5_account", account)
+    .eq("status", "active")
+    .order("created_at", { ascending: true })
+    .limit(1);
   return (data?.[0] as Port) || null;
 }
 

@@ -345,6 +345,7 @@ export default function AdminClient({ members, ports, payments, whitelist, agent
                   <th className="px-2 py-1">{t("admin_col_owner")}</th>
                   <th className="px-2 py-1">{t("status")}</th>
                   <th className="px-2 py-1">{t("wl_date_added")}</th>
+                  <th className="px-2 py-1">{t("dash_col_expiry")}</th>
                   <th className="px-2 py-1">Last Check</th>
                 </tr>
               </thead>
@@ -355,6 +356,8 @@ export default function AdminClient({ members, ports, payments, whitelist, agent
                   const ageDays = lc ? (Date.now() - lc.getTime()) / 86400000 : Infinity;
                   const lcClass = !lc ? "text-red-500" : ageDays > 30 ? "text-orange-500" : "text-green-600";
                   const lcText = !lc ? "ไม่เคย" : lc.toLocaleDateString("en-GB");
+                  const pe = p.expiry_date ? new Date(p.expiry_date) : null;
+                  const peExpired = !!pe && pe <= new Date();
                   return (
                   <tr key={p.id} className="border-b border-zinc-100 hover:bg-zinc-50">
                     <td className="px-2 py-1 font-mono font-medium text-zinc-800">{p.mt5_account}</td>
@@ -362,6 +365,9 @@ export default function AdminClient({ members, ports, payments, whitelist, agent
                     <td className="px-2 py-1 text-xs text-black">{p.member_email}</td>
                     <td className="px-2 py-1"><span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">active</span></td>
                     <td className="px-2 py-1 text-black">{new Date(p.created_at).toLocaleDateString("en-GB")}</td>
+                    <td className={`px-2 py-1 ${peExpired ? "text-red-500 font-medium" : "text-black"}`}>
+                      {pe ? pe.toLocaleDateString("en-GB") : "-"}
+                    </td>
                     <td className={`px-2 py-1 font-medium ${lcClass}`}>{lcText}</td>
                   </tr>
                   );

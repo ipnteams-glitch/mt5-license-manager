@@ -12,17 +12,19 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const { mt5_account, mt5_broker } = body;
+    const mt5_account = String(body.mt5_account ?? "").trim();
+    const mt5_broker = String(body.mt5_broker ?? "").trim();
+    const expiryRaw = String(body.expiry_date ?? "").trim();
 
     if (!mt5_account) {
       return NextResponse.json({ error: "กรุณากรอกหมายเลขพอร์ต MT5" }, { status: 400 });
     }
 
-    // เช็คเลข MT5 + broker ซ้ำ — ห้ามใช้คู่เดียวกัน
+    // เช็คเฉพาะเลขพอร์ต (ไม่เช็คโบรกเกอร์) — 1 เลขพอร์ตผูกได้กับสมาชิกเดียว
     const allPorts = await getAllPorts();
-    const duplicate = allPorts.find(p => p.mt5_account === mt5_account && p.mt5_broker === (mt5_broker || "") && p.status === "active");
+    const duplicate = allPorts.find(p => p.mt5_account === mt5_account && p.status === "active");
     if (duplicate) {
-      return NextResponse.json({ error: "หมายเลขพอร์ต MT5 นี้ถูกลงทะเบียนแล้วในโบรกเกอร์นี้ — กรุณาใช้หมายเลขอื่นหรือเปลี่ยนโบรกเกอร์" }, { status: 409 });
+      return NextResponse.json({ error: "หมายเลขพอร์ต MT5 นี้ถูกลงทะเบียนแล้ว — กรุณาใช้หมายเลขอื่น" }, { status: 409 });
     }
 
     // ดึงข้อมูลสมาชิกเพื่อเช็คโควต้า
@@ -55,11 +57,35 @@ export async function POST(req: Request) {
       }
     }
 
+    // ── วันหมดอายุเฉพาะพอร์ต (ต้องไม่เกินแพคเกจหลัก) ──
+    let portExpiry: string | null = null;
+    if (expiryRaw) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryRaw)) {
+        return NextResponse.json({ error: "รูปแบบวันหมดอายุไม่ถูกต้อง (YYYY-MM-DD)" }, { status: 400 });
+      }
+      // ตั้งเป็นสิ้นวันตามเวลาไทย
+      const expMs = new Date(expiryRaw + "T23:59:59+07:00").getTime();
+      if (!Number.isFinite(expMs)) {
+        return NextResponse.json({ error: "วันหมดอายุไม่ถูกต้อง" }, { status: 400 });
+      }
+      if (expMs <= Date.now()) {
+        return NextResponse.json({ error: "วันหมดอายุพอร์ตต้องเป็นวันในอนาคต" }, { status: 400 });
+      }
+      if (member.package !== "admin" && member.expiry_date) {
+        const pkgDate = new Date(member.expiry_date).toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" });
+        if (expiryRaw > pkgDate) {
+          return NextResponse.json({ error: `วันหมดอายุพอร์ตต้องไม่เกินแพคเกจหลัก (${pkgDate})` }, { status: 400 });
+        }
+      }
+      portExpiry = new Date(expMs).toISOString();
+    }
+
     const port = await addPort(
       session.user.email,
       mt5_account,
-      mt5_broker || "",
-      expiredPermanentReadd ? undefined : member.max_ports
+      mt5_broker,
+      expiredPermanentReadd ? undefined : member.max_ports,
+      portExpiry
     );
 
     return NextResponse.json({ success: true, port });

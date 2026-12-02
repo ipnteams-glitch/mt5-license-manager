@@ -27,6 +27,8 @@ CREATE TABLE ports (
   mt5_broker TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'removed')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- optional per-port expiry; effective expiry is min(this, members.expiry_date)
+  expiry_date TIMESTAMPTZ,
   -- last time the EA verified this port (real usage signal; null = never)
   last_check TIMESTAMPTZ
 );

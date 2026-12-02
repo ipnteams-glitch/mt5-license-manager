@@ -31,7 +31,7 @@ export async function GET(req: Request) {
   }
 
   try {
-    const port = await findPortByAccount(account, broker || undefined);
+    const port = await findPortByAccount(account);
 
     if (!port) {
       return NextResponse.json({
@@ -59,12 +59,29 @@ export async function GET(req: Request) {
       });
     }
 
-    // คำนวณวันหมดอายุ
-    let daysLeft = 0;
-    if (member.expiry_date) {
-      const expiry = new Date(member.expiry_date);
-      const now = new Date();
-      daysLeft = Math.ceil((expiry.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+    // คำนวณวันหมดอายุ — ใช้ตัวที่ใกล้กว่าระหว่างแพคเกจหลักกับวันหมดอายุเฉพาะพอร์ต
+    const nowMs = Date.now();
+    const memberExpiryMs = member.expiry_date ? new Date(member.expiry_date).getTime() : null;
+    const memberDaysLeft = memberExpiryMs ? Math.ceil((memberExpiryMs - nowMs) / 86400000) : 0;
+    const portExpiryMs = port.expiry_date ? new Date(port.expiry_date).getTime() : null;
+    const portDaysLeft = portExpiryMs ? Math.ceil((portExpiryMs - nowMs) / 86400000) : null;
+    const effectiveExpiryMs =
+      [memberExpiryMs, portExpiryMs]
+        .filter((v): v is number => v !== null && Number.isFinite(v))
+        .sort((a, b) => a - b)[0] ?? null;
+    let daysLeft = effectiveExpiryMs !== null ? Math.ceil((effectiveExpiryMs - nowMs) / 86400000) : 0;
+
+    // วันหมดอายุเฉพาะพอร์ตถูกตั้งไว้และเลยวันแล้ว
+    if (portDaysLeft !== null && portDaysLeft <= 0) {
+      return NextResponse.json({
+        valid: false,
+        email: member.email,
+        package: member.package,
+        package_key: member.package,
+        expiry_date: port.expiry_date,
+        days_left: 0,
+        reason: "พอร์ตนี้หมดอายุแล้ว — กรุณาต่ออายุพอร์ต",
+      });
     }
 
     // หาพอร์ตที่ active ของสมาชิกนี้ เรียงตามวันที่สร้าง (เก่าสุด = index 0)
@@ -87,7 +104,8 @@ export async function GET(req: Request) {
     // แพคเกจอื่นที่หมดอายุ (รวมฟรีใหม่ "freenew" และแพคเกจที่ซื้อ) ถูกปฏิเสธทุกพอร์ต
     const permanentEntitled = hasPermanentPortEntitlement(member);
     if (daysLeft <= 0 && !isLifetimePkg) {
-      if (permanentEntitled && isFirstPort) {
+      // พอร์ตแรกถาวรเฉพาะเมื่อไม่ได้ตั้งวันหมดอายุเฉพาะพอร์ตไว้
+      if (permanentEntitled && isFirstPort && portDaysLeft === null) {
         daysLeft = 9999; // พอร์ตแรก: ผ่าน (ถาวร)
       } else {
         return NextResponse.json({
@@ -121,7 +139,9 @@ export async function GET(req: Request) {
     await touchPortCheck(port.id);
     const pkgInfo = PACKAGES[member.package];
     // ponytail: permanent first port = legacy free promo entitlement
-    const expiryOut = (isFirstPort && permanentEntitled) ? "LifeTime" : (member.expiry_date || "");
+    const expiryOut = (isFirstPort && permanentEntitled && portDaysLeft === null)
+      ? "LifeTime"
+      : (effectiveExpiryMs !== null ? new Date(effectiveExpiryMs).toISOString().slice(0, 10) : "");
     return NextResponse.json({
       valid: true,
       email: member.email,
