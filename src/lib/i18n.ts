@@ -78,6 +78,7 @@ export const translations = {
   port_expiry_label: { th: "วันหมดอายุพอร์ต (ไม่บังคับ)", en: "Port expiry (optional)" },
   port_expiry_hint: { th: "เว้นว่าง = ใช้ตามแพคเกจหลัก", en: "Leave blank to follow the package" },
   port_expiry_max: { th: "ไม่เกิน {date}", en: "max {date}" },
+  port_expiry_preview: { th: "จะหมดอายุ: {date}", en: "Expires: {date}" },
   adding: { th: "กำลังเพิ่ม...", en: "Adding..." },
   add: { th: "เพิ่ม", en: "Add" },
   port_add_success: { th: "เพิ่ม {account} แล้ว", en: "Added {account}" },

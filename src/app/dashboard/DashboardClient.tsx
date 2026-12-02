@@ -41,7 +41,7 @@ export default function DashboardClient({
   pendingPayments,
   paymentHistory,
 }: Props) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [showAddPort, setShowAddPort] = useState(false);
   const [mt5Account, setMt5Account] = useState("");
   const [mt5Broker, setMt5Broker] = useState("");
@@ -85,6 +85,14 @@ export default function DashboardClient({
   const BROKERS = deriveBaseBrokers(brokersData as string[]);
   const memberExpiryBkk = displayExpiryDate
     ? new Date(displayExpiryDate).toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" })
+    : "";
+  const memberExpiryDisplay = memberExpiryBkk ? memberExpiryBkk.split("-").reverse().join("/") : "";
+  // preview แบบไทย (พ.ศ.→ค.ศ. เท่านั้น) ให้เห็นชัดว่าวัน/เดือนไม่สลับ
+  const expiryPreview = mt5Expiry
+    ? new Date(mt5Expiry + "T12:00:00+07:00").toLocaleDateString(
+        lang === "en" ? "en-GB" : "th-TH-u-ca-gregory",
+        { day: "numeric", month: "short", year: "numeric" }
+      )
     : "";
   const [eaVersion, setEaVersion] = useState<string | null>(null);
 
@@ -578,8 +586,13 @@ export default function DashboardClient({
                 />
                 <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">
                   {t("port_expiry_hint")}
-                  {memberExpiryBkk ? ` · ${t("port_expiry_max", { date: memberExpiryBkk })}` : ""}
+                  {memberExpiryDisplay ? ` · ${t("port_expiry_max", { date: memberExpiryDisplay })}` : ""}
                 </p>
+                {expiryPreview && (
+                  <p className="mt-1 text-xs font-medium text-blue-600">
+                    {t("port_expiry_preview", { date: expiryPreview })}
+                  </p>
+                )}
               </div>
               <div className="mt-3 flex gap-2">
                 <button

@@ -74,7 +74,8 @@ export async function POST(req: Request) {
       if (member.package !== "admin" && member.expiry_date) {
         const pkgDate = new Date(member.expiry_date).toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" });
         if (expiryRaw > pkgDate) {
-          return NextResponse.json({ error: `วันหมดอายุพอร์ตต้องไม่เกินแพคเกจหลัก (${pkgDate})` }, { status: 400 });
+          const pkgDisplay = pkgDate.split("-").reverse().join("/");
+          return NextResponse.json({ error: `วันหมดอายุพอร์ตต้องไม่เกินแพคเกจหลัก (${pkgDisplay})` }, { status: 400 });
         }
       }
       portExpiry = new Date(expMs).toISOString();
