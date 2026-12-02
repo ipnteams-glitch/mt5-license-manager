@@ -64,3 +64,6 @@ _fix_grabweb_crash.js
 fix_grabweb.js
 patch_grabweb.js
 Run_Dashboard/
+
+.vercel
+.env*
